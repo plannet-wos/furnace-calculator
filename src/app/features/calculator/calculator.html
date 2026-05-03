@@ -1,0 +1,500 @@
+<div class="page">
+
+  <!-- Header -->
+  <div class="header">
+    <mat-icon class="header-icon">local_fire_department</mat-icon>
+    <div class="header-text">
+      <h1>Furnace Upgrade Calculator</h1>
+      <p>Plan your FC5 upgrade path</p>
+    </div>
+  </div>
+
+  <!-- Input Card -->
+  <mat-card class="input-card">
+    <mat-card-content>
+      <div class="input-row">
+        <mat-form-field appearance="outline" class="fc-input">
+          <mat-label>Your Fire Crystals (FC)</mat-label>
+          <input
+            matInput
+            type="number"
+            min="0"
+            placeholder="e.g. 25000"
+            (input)="onFcInput($event)"
+          />
+          <mat-icon matSuffix>diamond</mat-icon>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="fc-input">
+          <mat-label>Your Refined FC (RFC)</mat-label>
+          <input
+            matInput
+            type="number"
+            min="0"
+            placeholder="e.g. 120"
+            (input)="onRfcInput($event)"
+          />
+          <mat-icon matSuffix>auto_awesome</mat-icon>
+        </mat-form-field>
+
+        <div class="toggles">
+          <div class="toggle-group">
+            <span class="toggle-label">Role</span>
+            <mat-button-toggle-group
+              [value]="mode()"
+              (change)="onModeChange($event.value)"
+            >
+              <mat-button-toggle value="joiner">Joiner</mat-button-toggle>
+              <mat-button-toggle value="rally">Rally Lead</mat-button-toggle>
+              <mat-button-toggle value="all">All</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+
+          <div class="toggle-group">
+            <span class="toggle-label">Target</span>
+            <mat-button-toggle-group
+              [value]="targetLevel()"
+              (change)="onTargetLevelChange($event.value)"
+            >
+              <mat-button-toggle [value]="1">FC6</mat-button-toggle>
+              <mat-button-toggle [value]="2">FC7</mat-button-toggle>
+              <mat-button-toggle [value]="3">FC8</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-description">
+        <mat-icon class="desc-icon">info_outline</mat-icon>
+        @if (mode() === 'joiner') {
+          <span>
+            <strong>Joiner:</strong>
+            @if (targetLevel() === 1) { Furnace + 3 Army Camps → FC6 }
+            @if (targetLevel() === 2) { Furnace + 3 Army Camps → FC7 · Embassy → FC6 }
+            @if (targetLevel() === 3) { Furnace + 3 Army Camps → FC8 · Embassy → FC7 }
+          </span>
+        } @else if (mode() === 'rally') {
+          <span>
+            <strong>Rally Lead:</strong>
+            @if (targetLevel() === 1) { Furnace + 3 Army Camps + Embassy + Command Center → FC6 }
+            @if (targetLevel() === 2) { Furnace + 3 Army Camps + Embassy + Command Center → FC7 }
+            @if (targetLevel() === 3) { Furnace + 3 Army Camps + Embassy + Command Center → FC8 }
+          </span>
+        } @else {
+          <span><strong>All 8 buildings</strong> → {{ targetLevelLabel() }}</span>
+        }
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- Advanced: Construction Speedups -->
+  <mat-expansion-panel class="advanced-panel">
+    <mat-expansion-panel-header>
+      <mat-panel-title>
+        <mat-icon class="adv-title-icon">construction</mat-icon>
+        Advanced: Construction Speedups
+      </mat-panel-title>
+      <mat-panel-description>How many speedups to upgrade the Furnace</mat-panel-description>
+    </mat-expansion-panel-header>
+
+    <div class="adv-inputs">
+      <mat-form-field appearance="outline">
+        <mat-label>Base construction speed (%)</mat-label>
+        <input matInput type="number" min="0" placeholder="e.g. 300"
+               (input)="baseSpeed.set(+$any($event.target).value || 0)" />
+        <mat-icon matSuffix>speed</mat-icon>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Pet level</mat-label>
+        <mat-select [value]="petLevel()" (selectionChange)="petLevel.set($event.value)">
+          <mat-option [value]="0">No pet (0%)</mat-option>
+          <mat-option [value]="1">Level 1 (5%)</mat-option>
+          <mat-option [value]="2">Level 2 (7%)</mat-option>
+          <mat-option [value]="3">Level 3 (9%)</mat-option>
+          <mat-option [value]="4">Level 4 (12%)</mat-option>
+          <mat-option [value]="5">Level 5 (15%)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Expert discount</mat-label>
+        <mat-select [value]="expertDiscount()" (selectionChange)="expertDiscount.set($event.value)">
+          <mat-option [value]="0">None</mat-option>
+          <mat-option [value]="2">−2h per stage</mat-option>
+          <mat-option [value]="3">−3h per stage</mat-option>
+          <mat-option [value]="4">−4h per stage</mat-option>
+          <mat-option [value]="6">−6h per stage</mat-option>
+          <mat-option [value]="8">−8h per stage</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <div class="adv-checkboxes">
+        <mat-checkbox [checked]="hasVp()" (change)="hasVp.set($event.checked)">
+          VP active <span class="vp-note">(+10%)</span>
+        </mat-checkbox>
+        <mat-checkbox [checked]="hasChiefOrder()" (change)="hasChiefOrder.set($event.checked)">
+          Chief Order <span class="vp-note">(+20%)</span>
+        </mat-checkbox>
+      </div>
+    </div>
+
+    @if (buildTimeResult()!; as btr) {
+      <div class="adv-result">
+        <div class="adv-result-header">
+          <span class="adv-boost-badge">{{ btr.totalSpeedPct }}% total speed</span>
+          <span class="adv-note">Furnace only · {{ targetLevelLabel() }} target · 5 stages per level</span>
+        </div>
+
+        <table class="build-table">
+          <thead>
+            <tr>
+              <th>Level</th>
+              <th>Speedup needed</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of btr.rows; track row.label) {
+              <tr>
+                <td>{{ row.label }}</td>
+                <td class="build-time">{{ formatDuration(row.totalMinutes) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="build-total">
+              <td>TOTAL (Furnace)</td>
+              <td class="build-time">{{ formatDuration(btr.totalMinutes) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <p class="adv-footer-note">
+          Other buildings (Camps, Embassy, etc.) are not included — they will add additional speedup time on top of this.
+        </p>
+      </div>
+    }
+
+  </mat-expansion-panel>
+
+  @if (fc() > 0) {
+
+    <!-- Cost Breakdown Card -->
+    <mat-card class="breakdown-card">
+      <mat-card-header>
+        <mat-card-title>Building Cost Breakdown</mat-card-title>
+        <mat-card-subtitle>
+          {{ mode() === 'joiner' ? 'Joiner buildings' : mode() === 'rally' ? 'Rally Lead buildings' : 'All 8 buildings' }}
+          · target {{ targetLevelLabel() }}
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <table class="cost-table">
+          <thead>
+            <tr>
+              <th>Upgrade</th>
+              <th>FC</th>
+              <th>RFC</th>
+              @if (showSpeedup()) { <th>Speedup</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of levelBreakdown(); track row.label) {
+              <tr>
+                <td class="level-label">{{ row.label }}</td>
+                <td class="number">{{ row.fc | number }}</td>
+                <td class="number rfc">{{ row.rfc | number }}</td>
+                @if (showSpeedup()) { <td class="number">{{ formatDuration(row.minutes!) }}</td> }
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td>TOTAL</td>
+              <td class="number">{{ targetCost().fc | number }}</td>
+              <td class="number rfc">{{ targetCost().rfc | number }}</td>
+              @if (showSpeedup()) { <td class="number">{{ formatDuration(totalBuildMinutes()!) }}</td> }
+            </tr>
+          </tfoot>
+        </table>
+        <p class="fc-note">
+          You have <strong>{{ fc() | number }} FC</strong> and <strong>{{ rfc() | number }} RFC</strong>.
+          @if (rfc() >= targetCost().rfc) {
+            <span class="rfc-covered"> ✓ Your RFC already covers all building upgrades — no refinements needed!</span>
+          } @else if (rfc() > 0) {
+            RFC still needed via refinements: <strong>{{ rfcNeeded() | number }}</strong>.
+          }
+        </p>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Strategy Comparison Card -->
+    <mat-card class="strategies-card">
+      <mat-card-header>
+        <mat-card-title>Refinement Strategies</mat-card-title>
+        <mat-card-subtitle>
+          Click a strategy to see its weekly routine and cost details
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="strategy-list">
+          @for (result of results(); track result.index) {
+            <div
+              class="strategy-row"
+              [class.is-recommended]="result.index === recommendedIndex()"
+              [class.is-selected]="result.index === activeIndex()"
+              [class.is-unaffordable]="!result.canAfford"
+              (click)="selectStrategy(result.index)"
+            >
+              <div class="strategy-badge">{{ result.strategy.label }}</div>
+
+              <div class="strategy-info">
+                <span class="strategy-name">{{ result.strategy.name }}</span>
+                <span class="strategy-refs">{{ result.strategy.refsPerWeek }} refs/week</span>
+              </div>
+
+              <div class="strategy-stats">
+                <div class="stat">
+                  <span class="stat-label">Weeks</span>
+                  <span class="stat-value">{{ result.weeks }}</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">FC / week</span>
+                  <span class="stat-value">{{ result.strategy.fcPerWeek | number }}</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">Total FC</span>
+                  <span class="stat-value">{{ result.totalFcNeeded | number }}</span>
+                </div>
+              </div>
+
+              <div class="strategy-status">
+                <span class="rfc-leftover" [class.rfc-leftover-zero]="result.leftoverRfc === 0">
+                  +{{ result.leftoverRfc | number }} RFC leftover
+                </span>
+                @if (result.index === recommendedIndex()) {
+                  <span class="tag tag-recommended">⭐ Recommended</span>
+                } @else if (result.canAfford) {
+                  <span class="tag tag-affordable">
+                    Save {{ (results()[recommendedIndex()].totalFcNeeded - result.totalFcNeeded) | number }} FC
+                  </span>
+                } @else {
+                  <span class="tag tag-unaffordable">
+                    Need {{ (-result.delta) | number }} more
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Active Strategy Detail -->
+    @if (activeResult(); as result) {
+      <mat-card class="detail-card" [class.detail-affordable]="result.canAfford" [class.detail-unaffordable]="!result.canAfford">
+        <mat-card-header>
+          <mat-icon mat-card-avatar class="detail-icon">
+            {{ result.canAfford ? 'check_circle' : 'cancel' }}
+          </mat-icon>
+          <mat-card-title>Strategy {{ result.strategy.label }}: {{ result.strategy.name }}</mat-card-title>
+          <mat-card-subtitle>{{ result.canAfford ? 'You can afford this path' : 'Not enough FC for this strategy' }}</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="detail-grid">
+            <div class="detail-item">
+              <span class="detail-label">Weeks to {{ targetLevelLabel() }}</span>
+              <span class="detail-value highlight">{{ result.weeks }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">FC for buildings</span>
+              <span class="detail-value">{{ targetCost().fc | number }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">FC for refinements</span>
+              <span class="detail-value">{{ result.fcForRefinements | number }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Total FC needed</span>
+              <span class="detail-value">{{ result.totalFcNeeded | number }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Your FC</span>
+              <span class="detail-value">{{ fc() | number }}</span>
+            </div>
+            <div class="detail-item" [class.surplus]="result.canAfford" [class.deficit]="!result.canAfford">
+              <span class="detail-label">{{ result.canAfford ? 'Surplus' : 'Shortfall' }}</span>
+              <span class="detail-value">
+                {{ result.canAfford ? (result.delta | number) : ((-result.delta) | number) }} FC
+              </span>
+            </div>
+          </div>
+
+          <mat-divider class="detail-divider"></mat-divider>
+
+          <div class="routine-section">
+            <h4 class="routine-title">
+              <mat-icon>calendar_today</mat-icon> Weekly Routine
+            </h4>
+            <div class="routine-item">
+              <span class="routine-day">Monday</span>
+              <span class="routine-desc">{{ result.strategy.mondayRoutine }}</span>
+            </div>
+            <div class="routine-item">
+              <span class="routine-day">Daily</span>
+              <span class="routine-desc">{{ result.strategy.dailyRoutine }}</span>
+            </div>
+            <div class="routine-item">
+              <span class="routine-day">RFC/week</span>
+              <span class="routine-desc">~{{ result.strategy.rfcPerWeek }} RFC earned on average</span>
+            </div>
+          </div>
+
+          <div class="rfc-needed-note">
+            You need <strong>{{ targetCost().rfc | number }} RFC</strong> total —
+            <strong>{{ result.leftoverRfc | number }} RFC</strong> will be left over after {{ result.weeks }} week{{ result.weeks === 1 ? '' : 's' }}.
+          </div>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    <!-- Week Optimizer Card -->
+    <mat-card class="optimizer-card">
+      <mat-card-header>
+        <mat-icon mat-card-avatar class="optimizer-icon">auto_awesome</mat-icon>
+        <mat-card-title>Cheapest Path in N Weeks</mat-card-title>
+        <mat-card-subtitle>
+          Mix two adjacent strategies to minimize FC for a fixed timeline
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <mat-form-field appearance="outline" class="weeks-input">
+          <mat-label>Target weeks</mat-label>
+          <input
+            matInput
+            type="number"
+            min="1"
+            placeholder="e.g. 5"
+            (input)="onTargetWeeksInput($event)"
+          />
+          <mat-icon matSuffix>schedule</mat-icon>
+        </mat-form-field>
+
+        @if (optimizedMix(); as mix) {
+          @if (mix.impossible) {
+            <div class="mix-impossible">
+              <mat-icon>error_outline</mat-icon>
+              <span>
+                {{ targetWeeks() }} week{{ targetWeeks() === 1 ? '' : 's' }} is not enough time even at full send (Strategy F).
+                You need at least {{ results()[5].weeks }} weeks.
+              </span>
+            </div>
+          } @else {
+            <div class="mix-result" [class.mix-affordable]="mix.canAfford" [class.mix-unaffordable]="!mix.canAfford">
+
+              <!-- Mix breakdown -->
+              <div class="mix-header">
+                <div class="mix-weeks-display">
+                  @if (mix.upper && mix.upperWeeks > 0) {
+                    <div class="mix-block mix-block-upper">
+                      <span class="mix-block-count">{{ mix.upperWeeks }}×</span>
+                      <span class="mix-block-label">Strategy {{ mix.upper.label }}</span>
+                      <span class="mix-block-name">{{ mix.upper.name }}</span>
+                    </div>
+                    <div class="mix-plus">+</div>
+                  }
+                  <div class="mix-block mix-block-lower">
+                    <span class="mix-block-count">{{ mix.lowerWeeks }}×</span>
+                    <span class="mix-block-label">Strategy {{ mix.lower.label }}</span>
+                    <span class="mix-block-name">{{ mix.lower.name }}</span>
+                  </div>
+                </div>
+
+                @if (mix.fcSaved > 0 && !mix.impossible) {
+                  <div class="mix-savings">
+                    <mat-icon>savings</mat-icon>
+                    Saves {{ mix.fcSaved | number }} FC vs all-{{ mix.upper?.label ?? mix.lower.label }}
+                  </div>
+                }
+              </div>
+
+              <div class="detail-grid">
+                <div class="detail-item">
+                  <span class="detail-label">Total weeks</span>
+                  <span class="detail-value highlight">{{ mix.totalWeeks }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">FC for buildings</span>
+                  <span class="detail-value">{{ targetCost().fc | number }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">FC for refinements</span>
+                  <span class="detail-value">{{ mix.fcForRefinements | number }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">Total FC needed</span>
+                  <span class="detail-value">{{ mix.totalFcNeeded | number }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">Your FC</span>
+                  <span class="detail-value">{{ fc() | number }}</span>
+                </div>
+                <div class="detail-item" [class.surplus]="mix.canAfford" [class.deficit]="!mix.canAfford">
+                  <span class="detail-label">{{ mix.canAfford ? 'Surplus' : 'Shortfall' }}</span>
+                  <span class="detail-value">
+                    {{ mix.canAfford ? (mix.delta | number) : ((-mix.delta) | number) }} FC
+                  </span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">RFC leftover</span>
+                  <span class="detail-value">{{ mix.leftoverRfc | number }}</span>
+                </div>
+              </div>
+
+            </div>
+          }
+        } @else {
+          <p class="optimizer-hint">
+            Enter a number of weeks above to find the cheapest combination of strategies that hits your target.
+          </p>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Can't afford target at all -->
+    @if (maxReachable(); as max) {
+      <mat-card class="warning-card">
+        <mat-card-header>
+          <mat-icon mat-card-avatar class="warning-icon">warning</mat-icon>
+          <mat-card-title>{{ targetLevelLabel() }} Out of Reach</mat-card-title>
+          <mat-card-subtitle>You don't have enough FC to reach {{ targetLevelLabel() }} with any strategy</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          @if (max.level > 5) {
+            <p class="warning-text">
+              With <strong>{{ fc() | number }} FC</strong>, the highest you can reach is
+              <strong class="level-highlight">FC{{ max.level }}</strong>
+              (using Strategy {{ max.bestStrategy.label }} — cheapest path at {{ max.minCost | number }} FC total).
+            </p>
+          } @else {
+            <p class="warning-text">
+              With <strong>{{ fc() | number }} FC</strong>, you cannot afford to upgrade any building.
+            </p>
+          }
+          <p class="warning-text">
+            You need
+            <strong class="shortfall-highlight">{{ max.fcShortfall | number }} more FC</strong>
+            to reach {{ targetLevelLabel() }} via the most efficient strategy (Strategy A).
+          </p>
+        </mat-card-content>
+      </mat-card>
+    }
+
+  } @else {
+    <div class="empty-state">
+      <mat-icon class="empty-icon">local_fire_department</mat-icon>
+      <p>Enter your Fire Crystal count above to see your upgrade path.</p>
+    </div>
+  }
+
+</div>

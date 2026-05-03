@@ -1,0 +1,17 @@
+{
+  "hosting": {
+    "site": "furnace-calculator",
+    "public": "dist/furnace-calculator/browser",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}
