@@ -80,6 +80,8 @@ interface BuildTimeResult {
 
 const STAGES_PER_LEVEL = 5;
 const TIER_LABELS = ['FC5 → FC6', 'FC6 → FC7', 'FC7 → FC8', 'FC8 → FC9', 'FC9 → FC10'];
+/** Level label by tier-count index: 0 tiers done = FC5 baseline, 5 tiers done = FC10 */
+const LEVEL_LABELS = ['FC5', 'FC6', 'FC7', 'FC8', 'FC9', 'FC10'];
 
 /** Pet level index → construction speed bonus % (index 0 = no pet) */
 const PET_BOOSTS = [0, 5, 7, 9, 12, 15];
@@ -151,8 +153,6 @@ const BUILDINGS: BuildingData[] = [
     rallyLevels:  () => 0,
   },
 ];
-
-const FURNACE = BUILDINGS[0];
 
 const STRATEGIES: Strategy[] = [
   {
@@ -237,9 +237,18 @@ export class CalculatorComponent {
   readonly fc = signal(0);
   readonly rfc = signal(0);
   readonly mode = signal<'joiner' | 'rally' | 'all'>('joiner');
-  readonly targetLevel = signal<1 | 2 | 3 | 4 | 5>(3);
+  readonly targetLevel = signal<0 | 1 | 2 | 3 | 4 | 5>(3);
   readonly selectedStrategyIndex = signal(-1);
   readonly targetWeeks = signal(0);
+
+  // Start point: what's already built before the target upgrades begin
+  readonly startPoint = signal<'fc5' | 'fc8' | 'custom'>('fc5');
+  /** Per-building current level (tier-count index 0-5) used when startPoint === 'custom' */
+  readonly customStartLevels = signal<Record<string, number>>(
+    Object.fromEntries(BUILDINGS.map((b) => [b.id, 0])),
+  );
+  readonly buildings = BUILDINGS;
+  readonly levelLabels = LEVEL_LABELS;
 
   // Advanced: construction speedup inputs
   readonly baseSpeed  = signal(0);   // % from research / state buffs
@@ -252,22 +261,13 @@ export class CalculatorComponent {
   readonly petBoosts     = PET_BOOSTS;
   readonly expertOptions = EXPERT_DISCOUNTS;
 
+  /** Cumulative cost to reach tier-count N (0=FC5 baseline .. 5=FC10) from the configured start point */
   readonly costs = computed(() => {
     const m = this.mode();
-    return {
-      fc6: this.calcBuildingCost(m, 1),
-      fc7: this.calcBuildingCost(m, 2),
-      fc8: this.calcBuildingCost(m, 3),
-      fc9: this.calcBuildingCost(m, 4),
-      fc10: this.calcBuildingCost(m, 5),
-    };
+    return [0, 1, 2, 3, 4, 5].map((n) => this.calcBuildingCost(m, n));
   });
 
-  readonly targetCost = computed((): LevelCost => {
-    const c = this.costs();
-    const l = this.targetLevel();
-    return l === 1 ? c.fc6 : l === 2 ? c.fc7 : l === 3 ? c.fc8 : l === 4 ? c.fc9 : c.fc10;
-  });
+  readonly targetCost = computed((): LevelCost => this.costs()[this.targetLevel()]);
 
   readonly showSpeedup = computed(() => this.baseSpeed() > 0);
 
@@ -275,13 +275,12 @@ export class CalculatorComponent {
     const c = this.costs();
     const t = this.targetLevel();
     const showTime = this.showSpeedup();
-    const rows = [
-      { label: 'FC5 → FC6', fc: c.fc6.fc,                rfc: c.fc6.rfc,                minutes: showTime ? this.calcTierBuildMinutes(0) : null },
-      { label: 'FC6 → FC7', fc: c.fc7.fc - c.fc6.fc,     rfc: c.fc7.rfc - c.fc6.rfc,    minutes: showTime ? this.calcTierBuildMinutes(1) : null },
-      { label: 'FC7 → FC8', fc: c.fc8.fc - c.fc7.fc,     rfc: c.fc8.rfc - c.fc7.rfc,    minutes: showTime ? this.calcTierBuildMinutes(2) : null },
-      { label: 'FC8 → FC9', fc: c.fc9.fc - c.fc8.fc,     rfc: c.fc9.rfc - c.fc8.rfc,    minutes: showTime ? this.calcTierBuildMinutes(3) : null },
-      { label: 'FC9 → FC10', fc: c.fc10.fc - c.fc9.fc,   rfc: c.fc10.rfc - c.fc9.rfc,   minutes: showTime ? this.calcTierBuildMinutes(4) : null },
-    ];
+    const rows = TIER_LABELS.map((label, i) => ({
+      label,
+      fc: c[i + 1].fc - c[i].fc,
+      rfc: c[i + 1].rfc - c[i].rfc,
+      minutes: showTime ? this.calcTierBuildMinutes(i) : null,
+    }));
     return rows.slice(0, t);
   });
 
@@ -453,10 +452,13 @@ export class CalculatorComponent {
 
   readonly buildTimeResult = computed((): BuildTimeResult | null => {
     const t = this.targetLevel();
+    const breakdown = this.levelBreakdown();
     const rows: BuildTimeRow[] = [];
     let totalMinutes = 0;
 
     for (let i = 0; i < t; i++) {
+      // Skip tiers already complete at the configured start point (no building needs them)
+      if (breakdown[i].fc === 0 && breakdown[i].rfc === 0) continue;
       const levelMin = this.calcTierBuildMinutes(i);
       totalMinutes += levelMin;
       rows.push({ label: TIER_LABELS[i], totalMinutes: levelMin });
@@ -472,11 +474,12 @@ export class CalculatorComponent {
     let total = 0;
     for (const b of BUILDINGS) {
       const maxLevels =
-        m === 'all'    ? 3 :
+        m === 'all'    ? target :
         m === 'rally'  ? b.rallyLevels(target) :
                          b.joinerLevels(target);
-      const actualLevels = Math.min(target, maxLevels);
-      if (tierIndex >= actualLevels) continue;
+      const targetIdx = Math.min(target, maxLevels);
+      const startIdx = this.startIdxFor(b.id);
+      if (tierIndex < startIdx || tierIndex >= targetIdx) continue;
       total += this.reducedStageMinutes(b.minutesPerStage[tierIndex]) * STAGES_PER_LEVEL;
     }
     return total;
@@ -513,9 +516,17 @@ export class CalculatorComponent {
     this.selectedStrategyIndex.set(-1);
   }
 
-  onTargetLevelChange(value: 1 | 2 | 3 | 4 | 5) {
+  onTargetLevelChange(value: 0 | 1 | 2 | 3 | 4 | 5) {
     this.targetLevel.set(value);
     this.selectedStrategyIndex.set(-1);
+  }
+
+  onStartPointChange(value: 'fc5' | 'fc8' | 'custom') {
+    this.startPoint.set(value);
+  }
+
+  onCustomStartLevelChange(buildingId: string, value: number) {
+    this.customStartLevels.update((levels) => ({ ...levels, [buildingId]: value }));
   }
 
   selectStrategy(index: number) {
@@ -523,18 +534,27 @@ export class CalculatorComponent {
   }
 
   targetLevelLabel(): string {
-    return ['FC6', 'FC7', 'FC8', 'FC9', 'FC10'][this.targetLevel() - 1];
+    return LEVEL_LABELS[this.targetLevel()];
+  }
+
+  /** Tier-count index (0=FC5 .. 5=FC10) the given building is already at before upgrades begin */
+  private startIdxFor(buildingId: string): number {
+    const sp = this.startPoint();
+    if (sp === 'fc5') return 0;
+    if (sp === 'fc8') return 3;
+    return this.customStartLevels()[buildingId] ?? 0;
   }
 
   private calcBuildingCost(mode: 'joiner' | 'rally' | 'all', levels: number): LevelCost {
     let fc = 0, rfc = 0;
     for (const b of BUILDINGS) {
       const maxLevels =
-        mode === 'all'    ? 3 :
+        mode === 'all'    ? levels :
         mode === 'rally'  ? b.rallyLevels(levels) :
                             b.joinerLevels(levels);
-      const actualLevels = Math.min(levels, maxLevels);
-      for (let l = 0; l < actualLevels; l++) {
+      const targetIdx = Math.min(levels, maxLevels);
+      const startIdx = this.startIdxFor(b.id);
+      for (let l = startIdx; l < targetIdx; l++) {
         fc += b.costs[l].fc;
         rfc += b.costs[l].rfc;
       }

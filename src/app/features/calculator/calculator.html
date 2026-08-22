@@ -51,11 +51,24 @@
           </div>
 
           <div class="toggle-group">
+            <span class="toggle-label">Start Point</span>
+            <mat-button-toggle-group
+              [value]="startPoint()"
+              (change)="onStartPointChange($event.value)"
+            >
+              <mat-button-toggle value="fc5">FC5</mat-button-toggle>
+              <mat-button-toggle value="fc8">FC8 maxed</mat-button-toggle>
+              <mat-button-toggle value="custom">Individual</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+
+          <div class="toggle-group">
             <span class="toggle-label">Target</span>
             <mat-button-toggle-group
               [value]="targetLevel()"
               (change)="onTargetLevelChange($event.value)"
             >
+              <mat-button-toggle [value]="0">FC5</mat-button-toggle>
               <mat-button-toggle [value]="1">FC6</mat-button-toggle>
               <mat-button-toggle [value]="2">FC7</mat-button-toggle>
               <mat-button-toggle [value]="3">FC8</mat-button-toggle>
@@ -66,9 +79,29 @@
         </div>
       </div>
 
+      @if (startPoint() === 'custom') {
+        <div class="start-levels-grid">
+          @for (b of buildings; track b.id) {
+            <mat-form-field appearance="outline" class="start-level-field">
+              <mat-label>{{ b.name }}</mat-label>
+              <mat-select
+                [value]="customStartLevels()[b.id]"
+                (selectionChange)="onCustomStartLevelChange(b.id, $event.value)"
+              >
+                @for (label of levelLabels; track label; let i = $index) {
+                  <mat-option [value]="i">{{ label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+        </div>
+      }
+
       <div class="mode-description">
         <mat-icon class="desc-icon">info_outline</mat-icon>
-        @if (mode() === 'joiner') {
+        @if (targetLevel() === 0) {
+          <span>Target is FC5 — nothing left to upgrade.</span>
+        } @else if (mode() === 'joiner') {
           <span>
             <strong>Joiner:</strong>
             @if (targetLevel() === 1) { Furnace + 3 Army Camps → FC6 }
