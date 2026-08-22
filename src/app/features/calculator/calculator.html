@@ -59,6 +59,8 @@
               <mat-button-toggle [value]="1">FC6</mat-button-toggle>
               <mat-button-toggle [value]="2">FC7</mat-button-toggle>
               <mat-button-toggle [value]="3">FC8</mat-button-toggle>
+              <mat-button-toggle [value]="4">FC9</mat-button-toggle>
+              <mat-button-toggle [value]="5">FC10</mat-button-toggle>
             </mat-button-toggle-group>
           </div>
         </div>
@@ -72,6 +74,8 @@
             @if (targetLevel() === 1) { Furnace + 3 Army Camps → FC6 }
             @if (targetLevel() === 2) { Furnace + 3 Army Camps → FC7 · Embassy → FC6 }
             @if (targetLevel() === 3) { Furnace + 3 Army Camps → FC8 · Embassy → FC7 }
+            @if (targetLevel() === 4) { Furnace + 3 Army Camps → FC9 · Embassy → FC8 }
+            @if (targetLevel() === 5) { Furnace + 3 Army Camps → FC10 · Embassy → FC9 }
           </span>
         } @else if (mode() === 'rally') {
           <span>
@@ -79,6 +83,8 @@
             @if (targetLevel() === 1) { Furnace + 3 Army Camps + Embassy + Command Center → FC6 }
             @if (targetLevel() === 2) { Furnace + 3 Army Camps + Embassy + Command Center → FC7 }
             @if (targetLevel() === 3) { Furnace + 3 Army Camps + Embassy + Command Center → FC8 }
+            @if (targetLevel() === 4) { Furnace + 3 Army Camps + Embassy + Command Center → FC9 }
+            @if (targetLevel() === 5) { Furnace + 3 Army Camps + Embassy + Command Center → FC10 }
           </span>
         } @else {
           <span><strong>All 8 buildings</strong> → {{ targetLevelLabel() }}</span>
