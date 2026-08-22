@@ -82,6 +82,14 @@ const STAGES_PER_LEVEL = 5;
 const TIER_LABELS = ['FC5 → FC6', 'FC6 → FC7', 'FC7 → FC8', 'FC8 → FC9', 'FC9 → FC10'];
 /** Level label by tier-count index: 0 tiers done = FC5 baseline, 5 tiers done = FC10 */
 const LEVEL_LABELS = ['FC5', 'FC6', 'FC7', 'FC8', 'FC9', 'FC10'];
+/**
+ * Individual start-level options, FC1-FC10. There's no FC cost data below FC5 (the game's Fire
+ * Crystal tiers start there), so FC1-FC5 all map to the same tier-count index (0) — they exist
+ * purely so players below FC5 aren't forced to misreport their building as already at FC5.
+ */
+const START_LEVEL_LABELS = ['FC1', 'FC2', 'FC3', 'FC4', 'FC5', 'FC6', 'FC7', 'FC8', 'FC9', 'FC10'];
+/** Index into START_LEVEL_LABELS that represents FC5 (the lowest level with real cost data) */
+const START_LEVEL_FC5_OFFSET = 4;
 
 /** Pet level index → construction speed bonus % (index 0 = no pet) */
 const PET_BOOSTS = [0, 5, 7, 9, 12, 15];
@@ -243,12 +251,13 @@ export class CalculatorComponent {
 
   // Start point: what's already built before the target upgrades begin
   readonly startPoint = signal<'fc5' | 'fc8' | 'custom'>('fc5');
-  /** Per-building current level (tier-count index 0-5) used when startPoint === 'custom' */
+  /** Per-building current level, as an index into START_LEVEL_LABELS, used when startPoint === 'custom' */
   readonly customStartLevels = signal<Record<string, number>>(
-    Object.fromEntries(BUILDINGS.map((b) => [b.id, 0])),
+    Object.fromEntries(BUILDINGS.map((b) => [b.id, START_LEVEL_FC5_OFFSET])),
   );
   readonly buildings = BUILDINGS;
   readonly levelLabels = LEVEL_LABELS;
+  readonly startLevelLabels = START_LEVEL_LABELS;
 
   // Advanced: construction speedup inputs
   readonly baseSpeed  = signal(0);   // % from research / state buffs
@@ -522,6 +531,14 @@ export class CalculatorComponent {
   }
 
   onStartPointChange(value: 'fc5' | 'fc8' | 'custom') {
+    const previous = this.startPoint();
+    if (value === 'custom' && previous !== 'custom') {
+      // Preseed the individual selectors with whichever preset was active
+      const presetDisplayIdx = previous === 'fc8' ? START_LEVEL_FC5_OFFSET + 3 : START_LEVEL_FC5_OFFSET;
+      this.customStartLevels.set(
+        Object.fromEntries(BUILDINGS.map((b) => [b.id, presetDisplayIdx])),
+      );
+    }
     this.startPoint.set(value);
   }
 
@@ -542,7 +559,8 @@ export class CalculatorComponent {
     const sp = this.startPoint();
     if (sp === 'fc5') return 0;
     if (sp === 'fc8') return 3;
-    return this.customStartLevels()[buildingId] ?? 0;
+    const displayIdx = this.customStartLevels()[buildingId] ?? START_LEVEL_FC5_OFFSET;
+    return Math.max(0, displayIdx - START_LEVEL_FC5_OFFSET);
   }
 
   private calcBuildingCost(mode: 'joiner' | 'rally' | 'all', levels: number): LevelCost {
