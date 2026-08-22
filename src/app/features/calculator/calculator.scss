@@ -76,6 +76,17 @@
   padding-left: 2px;
 }
 
+.start-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.start-level-field {
+  width: 100%;
+}
+
 .mode-description {
   display: flex;
   align-items: center;
